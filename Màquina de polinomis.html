@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Màquina de Polinomis</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          syne: ['Syne', 'sans-serif'],
+          mono: ['Space Mono', 'monospace'],
+        },
+        colors: {
+          bg: '#0b0b0f',
+          surface: '#13131a',
+          border: '#252530',
+          accent: '#c8f04a',
+          red: '#ff5c5c',
+          muted: '#666680',
+        }
+      }
+    }
+  }
+</script>
+<style>
+  body { background-color: #0b0b0f; }
+
+  textarea::placeholder, input::placeholder { color: #444458; }
+  .glow-accent { box-shadow: 0 0 24px 4px #c8f04a33; }
+
+  /* Spinner overlay */
+  #spinOverlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(11,11,15,0.9);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 28px;
+    backdrop-filter: blur(6px);
+  }
+  #spinOverlay.active { display: flex; }
+
+  .dice-scene { perspective: 500px; }
+  .dice {
+    width: 90px; height: 90px;
+    position: relative;
+    transform-style: preserve-3d;
+    animation: rollDice 0.55s ease-in-out infinite alternate;
+  }
+  @keyframes rollDice {
+    0%   { transform: rotateX(0deg)   rotateY(0deg)   rotateZ(0deg); }
+    20%  { transform: rotateX(200deg) rotateY(80deg)  rotateZ(40deg); }
+    40%  { transform: rotateX(80deg)  rotateY(260deg) rotateZ(160deg); }
+    60%  { transform: rotateX(260deg) rotateY(170deg) rotateZ(80deg); }
+    80%  { transform: rotateX(140deg) rotateY(320deg) rotateZ(200deg); }
+    100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(300deg); }
+  }
+  .dice-face {
+    position: absolute; width: 90px; height: 90px;
+    border: 2px solid #c8f04a44;
+    background: rgba(19,19,26,0.92);
+    border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Space Mono', monospace;
+    font-size: 2.2rem; font-weight: 700; color: #c8f04a;
+    box-shadow: inset 0 0 20px #c8f04a11;
+  }
+  .face-front  { transform: translateZ(45px); }
+  .face-back   { transform: rotateY(180deg) translateZ(45px); }
+  .face-right  { transform: rotateY(90deg)  translateZ(45px); }
+  .face-left   { transform: rotateY(-90deg) translateZ(45px); }
+  .face-top    { transform: rotateX(90deg)  translateZ(45px); }
+  .face-bottom { transform: rotateX(-90deg) translateZ(45px); }
+
+  .spin-dots::after {
+    content: '';
+    animation: dots 1.2s steps(4, end) infinite;
+  }
+  @keyframes dots {
+    0%   { content: ''; }
+    25%  { content: '.'; }
+    50%  { content: '..'; }
+    75%  { content: '...'; }
+    100% { content: ''; }
+  }
+
+  @keyframes revealResult {
+    from { opacity: 0; transform: scale(0.94) translateY(12px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  .reveal { animation: revealResult 0.5s cubic-bezier(0.16,1,0.3,1) forwards; }
+
+  /* Difficulty selector */
+  .diff-btn {
+    flex: 1; padding: 8px 4px;
+    border-radius: 10px;
+    border: 1.5px solid #252530;
+    background: transparent;
+    color: #666680;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .diff-btn.active-baix        { border-color: #4af0c8; color: #4af0c8; background: #4af0c811; }
+  .diff-btn.active-intermedi   { border-color: #c8f04a; color: #c8f04a; background: #c8f04a11; }
+  .diff-btn.active-dificil     { border-color: #f0a84a; color: #f0a84a; background: #f0a84a11; }
+  .diff-btn.active-professional{ border-color: #ff5c5c; color: #ff5c5c; background: #ff5c5c11; }
+
+  /* Quantity selector */
+  .qty-btn {
+    width: 52px; height: 52px;
+    border-radius: 12px;
+    border: 1.5px solid #252530;
+    background: transparent;
+    color: #666680;
+    font-family: 'Space Mono', monospace;
+    font-size: 1.4rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .qty-btn.active {
+    border-color: #c8f04a;
+    color: #c8f04a;
+    background: #c8f04a11;
+  }
+
+  /* Poly card */
+  .poly-card {
+    background: #0f0f14;
+    border: 1px solid #252530;
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.9rem;
+    color: #4af0c8;
+    position: relative;
+    animation: fadeUp 0.25s ease;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(-5px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .poly-label {
+    font-size: 0.6rem;
+    color: #666680;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 4px;
+  }
+
+  /* Solució */
+  @keyframes solveFade {
+    from { opacity: 0; max-height: 0; }
+    to   { opacity: 1; max-height: 400px; }
+  }
+  .solve-reveal { animation: solveFade 0.4s ease forwards; overflow: hidden; }
+
+  /* Term colors in result */
+  .term-plus  { color: #7ee87e; }
+  .term-minus { color: #ff5c5c; }
+</style>
+</head>
+<body class="font-syne text-white min-h-screen flex flex-col items-center py-14 px-4">
+
+  <!-- Spinner -->
+  <div id="spinOverlay">
+    <div class="dice-scene">
+      <div class="dice">
+        <div class="dice-face face-front">+</div>
+        <div class="dice-face face-back">−</div>
+        <div class="dice-face face-right">+</div>
+        <div class="dice-face face-left">−</div>
+        <div class="dice-face face-top">±</div>
+        <div class="dice-face face-bottom">∓</div>
+      </div>
+    </div>
+    <div class="font-mono text-xs text-muted uppercase tracking-widest spin-dots">Processant</div>
+  </div>
+
+  <h1 class="text-5xl font-extrabold text-accent tracking-tight mb-10">Màquina de Polinomis</h1>
+
+  <div class="w-full max-w-2xl bg-surface border border-border rounded-2xl p-8 flex flex-col gap-6">
+
+    <!-- Nivell de configuració -->
+    <div>
+      <label class="text-xs font-mono text-muted uppercase tracking-widest mb-3 block">Nivell de configuració</label>
+      <div class="flex gap-2">
+        <button class="diff-btn active-baix" data-level="baix" onclick="setLevel(this)">Baix</button>
+        <button class="diff-btn" data-level="intermedi" onclick="setLevel(this)">Intermedi</button>
+        <button class="diff-btn" data-level="dificil" onclick="setLevel(this)">Difícil</button>
+        <button class="diff-btn" data-level="professional" onclick="setLevel(this)">Professional</button>
+      </div>
+    </div>
+
+    <!-- Quantitat de polinomis -->
+    <div>
+      <label class="text-xs font-mono text-muted uppercase tracking-widest mb-3 block">Nombre de polinomis</label>
+      <div class="flex gap-3">
+        <button class="qty-btn active" data-qty="2" onclick="setQty(this)">2</button>
+        <button class="qty-btn" data-qty="3" onclick="setQty(this)">3</button>
+        <button class="qty-btn" data-qty="4" onclick="setQty(this)">4</button>
+      </div>
+    </div>
+
+    <hr class="border-border">
+
+    <!-- Polinomis generats -->
+    <div id="polyList" class="flex flex-col gap-3 hidden"></div>
+
+    <!-- Botons -->
+    <div class="flex gap-3">
+      <!-- Crear polinomis -->
+      <button onclick="createPolynomials()"
+        class="flex-1 flex flex-col items-center justify-center gap-1 bg-bg border border-border hover:border-[#4af0c8] hover:text-[#4af0c8] text-muted py-4 rounded-xl transition-all duration-150">
+        <span class="font-mono text-xl font-bold">x²</span>
+        <span class="text-xs uppercase tracking-wider">Crear polinomis</span>
+      </button>
+
+      <!-- Random -->
+      <button onclick="generate()"
+        class="flex-1 flex flex-col items-center justify-center gap-1 bg-accent text-bg font-extrabold py-4 rounded-xl transition-all hover:glow-accent hover:-translate-y-0.5 active:translate-y-0 duration-150">
+        <span class="text-xl">⚄</span>
+        <span class="text-xs uppercase tracking-widest">Random</span>
+      </button>
+    </div>
+
+    <!-- Resultat -->
+    <div id="resultBox" class="hidden bg-bg border border-border rounded-xl p-6 flex flex-col gap-4">
+      <div>
+        <div class="text-xs font-mono text-muted uppercase tracking-widest mb-2">Expressió generada:</div>
+        <div id="resultValue" class="font-mono text-xl font-bold text-white leading-relaxed break-all"></div>
+      </div>
+
+      <!-- Botó solució -->
+      <button onclick="showSolution()"
+        id="solveBtn"
+        class="w-full border border-border hover:border-accent hover:text-accent text-muted font-mono text-sm py-3 rounded-xl transition-colors uppercase tracking-widest">
+        Mostrar solució
+      </button>
+
+      <!-- Solució -->
+      <div id="solutionBox" class="hidden flex-col gap-3"></div>
+    </div>
+
+  </div>
+
+<script>
+  let currentLevel = 'baix';
+  let currentQty   = 2;
+  let generatedPolys = []; // stores polynomial strings
+
+  function setLevel(btn) {
+    document.querySelectorAll('.diff-btn').forEach(b => b.className = 'diff-btn');
+    btn.classList.add('active-' + btn.dataset.level);
+    currentLevel = btn.dataset.level;
+  }
+
+  function setQty(btn) {
+    document.querySelectorAll('.qty-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentQty = parseInt(btn.dataset.qty);
+  }
+
+  function supExp(n) {
+    const sup = {'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','-':'⁻'};
+    return String(n).split('').map(c => sup[c]||c).join('');
+  }
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+  function randCoef(min, max) {
+    let n = randInt(min, max);
+    return Math.random() < 0.5 ? -n : n;
+  }
+  function nonZero(min, max) {
+    let n = 0;
+    while (n === 0) n = randCoef(min, max);
+    return n;
+  }
+
+  function buildTermStr(coef, varName, exp, isFrac, fracNum, fracDen) {
+    const absC = Math.abs(coef);
+    let termStr = '';
+    if (exp === 0) {
+      termStr = isFrac ? `(${Math.abs(fracNum)}/${fracDen})` : String(absC);
+    } else if (exp === 1) {
+      const c = isFrac ? `(${Math.abs(fracNum)}/${fracDen})` : (absC === 1 ? '' : absC);
+      termStr = c + varName;
+    } else {
+      const c = isFrac ? `(${Math.abs(fracNum)}/${fracDen})` : (absC === 1 ? '' : absC);
+      termStr = c + varName + supExp(exp);
+    }
+    return termStr;
+  }
+
+  function generatePolynomial() {
+    const level = currentLevel;
+    let terms = [];
+
+    if (level === 'baix') {
+      const degree = randInt(1, 2);
+      for (let i = degree; i >= 0; i--) {
+        const c = i === degree ? randInt(1,5)*(Math.random()<0.3?-1:1) : randCoef(0,5);
+        if (c !== 0) terms.push({coef:c, var:'x', exp:i});
+      }
+    } else if (level === 'intermedi') {
+      const degree = randInt(2, 3);
+      for (let i = degree; i >= 0; i--) {
+        const c = i === degree ? randInt(1,9)*(Math.random()<0.4?-1:1) : randCoef(0,10);
+        if (c !== 0) terms.push({coef:c, var:'x', exp:i});
+      }
+    } else if (level === 'dificil') {
+      const multiVar = Math.random() < 0.5;
+      const vs = multiVar ? ['x','y'] : ['x'];
+      const degree = randInt(3, 4);
+      for (let i = degree; i >= 0; i--) {
+        const c = i === degree ? randInt(1,12)*(Math.random()<0.4?-1:1) : randCoef(0,15);
+        if (c !== 0) {
+          const v = (multiVar && i > 0 && Math.random()<0.4) ? 'y' : 'x';
+          terms.push({coef:c, var:v, exp:i});
+        }
+      }
+      if (!terms.find(t=>t.exp===0)) { const c=nonZero(1,12); terms.push({coef:c,var:'x',exp:0}); }
+    } else {
+      const degree = randInt(4, 6);
+      const vs = ['x','y','z'];
+      for (let i = degree; i >= 0; i--) {
+        const c = i === degree ? randInt(1,20)*(Math.random()<0.4?-1:1) : randCoef(0,25);
+        if (c !== 0) {
+          const v = vs[Math.floor(Math.random()*(i>1?3:2))];
+          terms.push({coef:c, var:v, exp:i});
+        }
+      }
+      // Possible fracció
+      if (Math.random() < 0.6) {
+        const num = nonZero(1,9);
+        const den = randInt(2,8);
+        terms.push({coef:num/den, var:'x', exp:randInt(1,3), isFrac:true, fracNum:num, fracDen:den});
+      }
+      if (!terms.find(t=>t.exp===0)) { const c=nonZero(1,20); terms.push({coef:c,var:'x',exp:0}); }
+    }
+
+    if (terms.length === 0) return 'x';
+
+    let result = '';
+    terms.forEach((t, i) => {
+      const ts = buildTermStr(t.coef, t.var, t.exp, t.isFrac, t.fracNum, t.fracDen);
+      const sign = t.coef < 0 ? '−' : '+';
+      if (i === 0) {
+        result = (t.coef < 0 ? '−' : '') + ts;
+      } else {
+        result += ' ' + sign + ' ' + ts;
+      }
+    });
+
+    return result;
+  }
+
+  function createPolynomials() {
+    generatedPolys = [];
+    const list = document.getElementById('polyList');
+    list.innerHTML = '';
+    list.classList.remove('hidden');
+
+    for (let i = 0; i < currentQty; i++) {
+      const poly = generatePolynomial();
+      generatedPolys.push(poly);
+
+      const card = document.createElement('div');
+      card.className = 'poly-card';
+      card.innerHTML = `
+        <div class="poly-label">P${i+1}(x)</div>
+        <div>${poly}</div>
+      `;
+      list.appendChild(card);
+    }
+
+    // Reset resultats
+    document.getElementById('resultBox').classList.add('hidden');
+  }
+
+  function generate() {
+    if (generatedPolys.length === 0) {
+      createPolynomials();
+    }
+
+    const overlay = document.getElementById('spinOverlay');
+    overlay.classList.add('active');
+    document.getElementById('resultBox').classList.add('hidden');
+
+    setTimeout(() => {
+      // Assign random ops
+      let htmlParts = '';
+      currentOps = [];
+      generatedPolys.forEach((poly, i) => {
+        const isPlus = i === 0 ? true : Math.random() < 0.5;
+        currentOps.push(isPlus ? '+' : '-');
+        if (i === 0) {
+          htmlParts += `<span class="text-white">(${poly})</span>`;
+        } else {
+          const opClass = isPlus ? 'term-plus' : 'term-minus';
+          const opStr   = isPlus ? ' + ' : ' − ';
+          htmlParts += `<span class="${opClass}">${opStr}</span><span class="text-white">(${poly})</span>`;
+        }
+      });
+
+      overlay.classList.remove('active');
+
+      const resultBox = document.getElementById('resultBox');
+      document.getElementById('resultValue').innerHTML = htmlParts;
+      document.getElementById('solutionBox').classList.add('hidden');
+      document.getElementById('solutionBox').innerHTML = '';
+      document.getElementById('solveBtn').classList.remove('hidden');
+      resultBox.classList.remove('hidden');
+      resultBox.classList.remove('reveal');
+      void resultBox.offsetWidth;
+      resultBox.classList.add('reveal');
+      resultBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 1800);
+  }
+
+  // Store ops from last generate
+  let currentOps = [];
+
+  function showSolution() {
+    if (generatedPolys.length === 0 || currentOps.length === 0) return;
+
+    const solBox = document.getElementById('solutionBox');
+    solBox.innerHTML = '';
+    solBox.classList.remove('hidden');
+    solBox.classList.add('flex', 'solve-reveal');
+
+    document.getElementById('solveBtn').classList.add('hidden');
+
+    // Build solution: collect all terms with signs
+    let allTerms = []; // {coefStr, varName, exp, numVal (for sorting), sign: +1/-1}
+
+    generatedPolys.forEach((poly, pi) => {
+      const sign = currentOps[pi] === '+' ? 1 : -1;
+      // Parse the polynomial string into terms
+      const parsed = parsePoly(poly);
+      parsed.forEach(t => {
+        allTerms.push({ ...t, globalSign: sign * t.sign });
+      });
+    });
+
+    // Group by (var + exp) for simplification display
+    const grouped = {};
+    allTerms.forEach(t => {
+      const key = t.var + '_' + t.exp;
+      if (!grouped[key]) grouped[key] = { var: t.var, exp: t.exp, total: 0, isFrac: false };
+      grouped[key].total += t.globalSign * t.absCoef;
+    });
+
+    // Sort by exp descending
+    const keys = Object.keys(grouped).sort((a,b) => {
+      const [va, ea] = a.split('_');
+      const [vb, eb] = b.split('_');
+      return parseInt(eb) - parseInt(ea);
+    });
+
+    // Build simplified expression
+    let simpHTML = '';
+    let hasAny = false;
+    keys.forEach((k, i) => {
+      const g = grouped[k];
+      const val = g.total;
+      if (val === 0) return;
+      hasAny = true;
+      const absVal = Math.abs(val);
+      const sign = val < 0 ? '−' : '+';
+      const signClass = val < 0 ? 'term-minus' : 'term-plus';
+      let termStr = '';
+      if (g.exp === 0) {
+        termStr = Number.isInteger(absVal) ? String(absVal) : absVal.toFixed(3).replace(/\.?0+$/,'');
+      } else if (g.exp === 1) {
+        const c = (absVal === 1 ? '' : (Number.isInteger(absVal) ? absVal : absVal.toFixed(3).replace(/\.?0+$/,'')));
+        termStr = c + g.var;
+      } else {
+        const c = (absVal === 1 ? '' : (Number.isInteger(absVal) ? absVal : absVal.toFixed(3).replace(/\.?0+$/,'')));
+        termStr = c + g.var + supExp(g.exp);
+      }
+
+      if (i === 0 || !hasAny) {
+        simpHTML += (val < 0 ? '<span class="term-minus">−</span>' : '') + `<span class="text-white">${termStr}</span>`;
+      } else {
+        simpHTML += `<span class="${signClass}"> ${sign} </span><span class="text-white">${termStr}</span>`;
+      }
+    });
+
+    if (!simpHTML) simpHTML = '<span class="text-white">0</span>';
+
+    solBox.innerHTML = `
+      <hr class="border-border w-full">
+      <div class="w-full">
+        <div class="text-xs font-mono text-muted uppercase tracking-widest mb-2">Solució (simplificada):</div>
+        <div class="font-mono text-xl font-bold leading-relaxed break-all">${simpHTML}</div>
+      </div>
+    `;
+  }
+
+  // Simple polynomial parser: handles terms like "3x²", "−2y", "5", "(1/3)x²"
+  function parsePoly(polyStr) {
+    const terms = [];
+    // Normalize: replace − with +-
+    let s = polyStr.replace(/−/g, '+-').replace(/\s+/g, '');
+    // Split by +
+    const parts = s.split('+').filter(p => p !== '');
+
+    parts.forEach(part => {
+      let sign = 1;
+      if (part.startsWith('-')) { sign = -1; part = part.slice(1); }
+
+      // Try fraction: (num/den)var^exp
+      const fracMatch = part.match(/^\((\d+)\/(\d+)\)([a-z]?)([²³⁴⁵⁶⁷⁸⁹⁰¹]*)$/);
+      if (fracMatch) {
+        const num = parseInt(fracMatch[1]);
+        const den = parseInt(fracMatch[2]);
+        const varName = fracMatch[3] || '';
+        const expStr = fracMatch[4];
+        const exp = expStr ? parseSupExp(expStr) : (varName ? 1 : 0);
+        terms.push({ sign, absCoef: num/den, var: varName || '', exp });
+        return;
+      }
+
+      // Regular: [coef][var][exp]
+      const reg = part.match(/^(\d*\.?\d*)([a-z]?)([²³⁴⁵⁶⁷⁸⁹⁰¹]*)$/);
+      if (reg) {
+        const coefStr = reg[1];
+        const varName = reg[2] || '';
+        const expStr  = reg[3];
+        const absCoef = coefStr === '' ? 1 : parseFloat(coefStr);
+        const exp = expStr ? parseSupExp(expStr) : (varName ? 1 : 0);
+        terms.push({ sign, absCoef, var: varName, exp });
+      }
+    });
+
+    return terms;
+  }
+
+  function parseSupExp(s) {
+    const map = {'⁰':0,'¹':1,'²':2,'³':3,'⁴':4,'⁵':5,'⁶':6,'⁷':7,'⁸':8,'⁹':9};
+    return parseInt(s.split('').map(c => map[c] !== undefined ? map[c] : c).join('')) || 1;
+  }
+</script>
+</body>
+</html>
